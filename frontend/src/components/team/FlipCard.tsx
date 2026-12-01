@@ -4,11 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Globe, Maximize2 } from "lucide-react";
+import { Globe, Maximize2, RotateCw } from "lucide-react";
 import { FaGithub, FaLinkedin, FaXTwitter } from "react-icons/fa6";
 import type { TeamMember } from "@/types";
 import {
-  getLinkedInUrl,
   getOptimizedTeamPhotoUrl,
   normalizeSocialUrl,
   normalizeTierValue,
@@ -30,7 +29,6 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
   const isFaculty = variant === "faculty" || tier === "faculty";
   const isFeatured = variant === "featured";
 
-  const linkedInUrl = getLinkedInUrl(member);
   const photoSrc = getOptimizedTeamPhotoUrl(member.photo_url);
   const bypassImageOptimizer =
     photoSrc.includes("res.cloudinary.com") || photoSrc.startsWith("http://");
@@ -77,10 +75,7 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
       viewport={{ once: true, margin: "-40px" }}
       transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.45, delay: (index % 4) * 0.08 }}
       onPointerEnter={(e) => {
-        if (
-          e.pointerType === "mouse" &&
-          !(e.target as HTMLElement).closest("[data-card-actions], a, button")
-        ) {
+        if (e.pointerType === "mouse") {
           setIsFlipped(true);
         }
       }}
@@ -135,42 +130,41 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
             />
           )}
 
+          {/* Top-right flip tip */}
+          <button
+            type="button"
+            tabIndex={frontTabIndex}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsFlipped(true);
+            }}
+            onMouseDown={(e) => e.stopPropagation()}
+            aria-label={`Flip card for ${member.name}`}
+            className="absolute top-3 right-3 z-20 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-medium bg-black/50 hover:bg-black/70 text-white/85 border border-white/15 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+          >
+            <RotateCw className="w-3 h-3" />
+            <span className="md:hidden">Tap</span>
+            <span className="hidden md:inline">Flip</span>
+          </button>
+
           {/* Gradient Overlay */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent pointer-events-none" />
 
-          {/* Name, Role & Optional LinkedIn */}
-          <div className="absolute inset-x-0 bottom-0 p-6 flex flex-col items-center text-center z-10">
-            <h3 className="text-xl sm:text-2xl font-bold text-white mb-1 tracking-wide leading-tight pointer-events-none">
+          {/* Name & Role */}
+          <div className="absolute inset-x-0 bottom-0 p-6 pb-8 flex flex-col items-center text-center z-10 pointer-events-none">
+            <h3 className="text-xl sm:text-2xl font-bold text-white mb-1 tracking-wide leading-tight">
               {member.name}
             </h3>
-            <p className="text-brand-teal-light text-sm font-semibold pointer-events-none">{member.role}</p>
+            <p className="text-brand-teal-light text-sm font-semibold">{member.role}</p>
 
             {isFaculty && member.department?.trim() && (
-              <p className="text-xs text-white/80 mt-1 pointer-events-none">{member.department.trim()}</p>
+              <p className="text-xs text-white/80 mt-1">{member.department.trim()}</p>
             )}
 
             {!isFaculty && member.is_alumni && member.batch_year && (
-              <p className="text-xs text-white/75 mt-1 pointer-events-none">
+              <p className="text-xs text-white/75 mt-1">
                 Batch {member.batch_year}
               </p>
-            )}
-
-            {linkedInUrl && (
-              <div data-card-actions="true" className="mt-3.5 flex items-center justify-center">
-                <Link
-                  href={linkedInUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  tabIndex={frontTabIndex}
-                  onClick={(e) => e.stopPropagation()}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  aria-label={`${member.name} on LinkedIn`}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-medium bg-white/15 hover:bg-[#0A66C2] text-white border border-white/25 hover:border-[#0A66C2] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
-                >
-                  <FaLinkedin className="w-3.5 h-3.5" />
-                  <span>LinkedIn</span>
-                </Link>
-              </div>
             )}
           </div>
         </div>
