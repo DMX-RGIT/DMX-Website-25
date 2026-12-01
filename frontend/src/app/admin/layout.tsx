@@ -8,26 +8,28 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { cn } from "@/lib/utils";
 import {
   CalendarDays,
+  FileText,
   FolderKanban,
-  Users,
-  Image,
   Handshake,
-  LogOut,
+  Image,
+  Inbox,
   LayoutDashboard,
   Lock,
+  LogOut,
   Menu,
+  Users,
   X,
 } from "lucide-react";
 
 const ALL_LINKS = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, roles: ["superadmin"] },
-  { href: "/admin/join", label: "Applications", icon: Users, roles: ["superadmin"] },
+  { href: "/admin/join", label: "Applications", icon: Inbox, roles: ["superadmin"] },
   { href: "/admin/events", label: "Events", icon: CalendarDays, roles: ["superadmin", "events"] },
   { href: "/admin/projects", label: "Projects", icon: FolderKanban, roles: ["superadmin"] },
   { href: "/admin/team", label: "Team", icon: Users, roles: ["superadmin"] },
   { href: "/admin/gallery", label: "Gallery", icon: Image, roles: ["superadmin", "events"] },
   { href: "/admin/sponsors", label: "Sponsors", icon: Handshake, roles: ["superadmin"] },
-  { href: "/admin/content", label: "Site Content", icon: LayoutDashboard, roles: ["superadmin", "events"] },
+  { href: "/admin/content", label: "Site Content", icon: FileText, roles: ["superadmin", "events"] },
 ];
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
@@ -43,6 +45,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     if (pathname === "/admin/login") {

@@ -48,18 +48,16 @@ def canonical_role_priority(tier: str, role: str) -> int:
 
     if tier == "core":
         # Check Vice President before President so "vice president" never matches "president".
-        if "vice president" in role_norm or re.search(r"\bvp\b", role_norm):
+        if re.search(r"\bvice\s+p(?:res\w*|resident)\b", role_norm) or re.search(r"\bvp\b", role_norm):
             return 1
-        if re.search(r"\bpresident\b", role_norm):
+        if re.search(r"\bpres(?:ident|dent|idnet)\b", role_norm):
             return 0
-        if (
-            "general secretary" in role_norm
-            or "general sec" in role_norm
-            or "gen sec" in role_norm
-            or role_norm == "gs"
+        if role_norm == "gs" or re.search(
+            r"\bgen(?:eral|ral)?\s+(?:sec\w*|scret\w*|s[a-z]*t[a-z]*ry)\b",
+            role_norm,
         ):
             return 2
-        if "treasurer" in role_norm:
+        if re.search(r"\btre[as]+ur(?:er)?\b", role_norm):
             return 3
         return 4
 

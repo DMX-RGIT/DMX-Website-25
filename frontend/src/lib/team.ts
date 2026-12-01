@@ -59,16 +59,17 @@ export const DMX_PORTFOLIOS: string[] = [
   "Marketing",
   "Publicity",
   "Event Management",
-  "Digital Creative / UI UX",
+  "Digital Creative",
+  "Social Media",
   "Content & Editorial",
   "Photography",
 ];
 
-export const ROLE_SUGGESTIONS_BY_TIER: Record<TeamTier, string[]> = {
+export const ROLE_OPTIONS_BY_TIER: Record<TeamTier, string[]> = {
   faculty: ["HOD (Computer Engineering)", "DMX Convenor"],
   core: ["President", "Vice President", "General Secretary", "Treasurer"],
   secretary: DMX_PORTFOLIOS.map((p) => `${p} Secretary`),
-  head: DMX_PORTFOLIOS.map((p) => `${p} Head`),
+  head: [...DMX_PORTFOLIOS.map((p) => `${p} Head`), "SE Manager"],
   member: ["Member", "Research Member", "Developer"],
 };
 
@@ -79,13 +80,7 @@ export const ACADEMIC_YEAR_OPTIONS = [
   { label: "BE (Final Year)", value: "BE" },
 ];
 
-export const DEPARTMENT_SUGGESTIONS = [
-  "Computer Engineering",
-  "AI & Data Science",
-  "Information Technology",
-  "EXTC",
-  "Mechanical Engineering",
-];
+export const DEPARTMENT_OPTIONS = ["COMPS", "IT", "AIDS", "EXTC", "MECH"];
 
 export function getBatchYears(): string[] {
   const currentYear = new Date().getFullYear();
@@ -128,17 +123,15 @@ export function getCanonicalRolePriority(tier: string, role: string): number {
   }
 
   if (normalizedTier === "core") {
-    if (roleNorm.includes("vice president") || /\bvp\b/.test(roleNorm)) return 1;
-    if (/\bpresident\b/.test(roleNorm)) return 0;
+    if (/\bvice\s+p(?:res\w*|resident)\b/.test(roleNorm) || /\bvp\b/.test(roleNorm)) return 1;
+    if (/\bpres(?:ident|dent|idnet)\b/.test(roleNorm)) return 0;
     if (
-      roleNorm.includes("general secretary") ||
-      roleNorm.includes("general sec") ||
-      roleNorm.includes("gen sec") ||
-      roleNorm === "gs"
+      roleNorm === "gs" ||
+      /\bgen(?:eral|ral)?\s+(?:sec\w*|scret\w*|s[a-z]*t[a-z]*ry)\b/.test(roleNorm)
     ) {
       return 2;
     }
-    if (roleNorm.includes("treasurer")) return 3;
+    if (/\btre[as]+ur(?:er)?\b/.test(roleNorm)) return 3;
     return 4;
   }
 
@@ -185,6 +178,25 @@ export function normalizeSocialUrl(raw: string): string {
   if (trimmed.startsWith("//")) return `https:${trimmed}`;
   if (!/^https?:\/\//i.test(trimmed)) return `https://${trimmed}`;
   return trimmed;
+}
+
+/** Add sharp retina sizing + auto format to raw Cloudinary upload URLs without altering already-transformed URLs. */
+export function getOptimizedTeamPhotoUrl(url: string | null | undefined): string {
+  if (!url) return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  const httpsUrl = trimmed.startsWith("http://res.cloudinary.com/")
+    ? `https://${trimmed.slice("http://".length)}`
+    : trimmed;
+
+  const uploadMarker = "/image/upload/";
+  if (httpsUrl.includes("res.cloudinary.com") && httpsUrl.includes(uploadMarker)) {
+    const [prefix, rest] = httpsUrl.split(uploadMarker, 2);
+    if (rest && /^v\d+\//.test(rest)) {
+      return `${prefix}${uploadMarker}w_900,c_limit,q_auto:best,f_auto/${rest}`;
+    }
+  }
+  return httpsUrl;
 }
 
 export function validateLinkedInInput(raw: string): { valid: boolean; normalized: string; error?: string } {

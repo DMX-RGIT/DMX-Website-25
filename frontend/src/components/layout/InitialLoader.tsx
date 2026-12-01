@@ -1,18 +1,27 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 export function InitialLoader() {
+  const pathname = usePathname();
+  const isAdmin = pathname?.startsWith("/admin");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (isAdmin) {
+      setLoading(false);
+      return;
+    }
     // Hide the loader after 2.2 seconds
     const timer = setTimeout(() => {
       setLoading(false);
     }, 2200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isAdmin]);
+
+  if (isAdmin) return null;
 
   return (
     <AnimatePresence>
