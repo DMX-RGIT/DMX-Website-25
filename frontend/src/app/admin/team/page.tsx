@@ -22,7 +22,6 @@ import {
   TIER_ORDER_LIST,
   getBatchYears,
   getCanonicalRolePriority,
-  getLinkedInUrl,
   normalizeTierValue,
   sortTeamMembers,
 } from "@/lib/team";
@@ -45,7 +44,6 @@ export default function AdminTeamPage() {
   const [tab, setTab] = useState<AdminTab>("current");
   const [tierFilter, setTierFilter] = useState<"all" | TeamTier>("all");
   const [batchFilter, setBatchFilter] = useState<string>("all");
-  const [missingLinkedInOnly, setMissingLinkedInOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkTierTarget, setBulkTierTarget] = useState<string>("");
@@ -111,10 +109,6 @@ export default function AdminTeamPage() {
 
   const currentMembers = useMemo(() => members.filter((m) => !m.is_alumni), [members]);
   const alumniMembers = useMemo(() => members.filter((m) => m.is_alumni), [members]);
-  const missingLinkedInCount = useMemo(
-    () => currentMembers.filter((m) => !getLinkedInUrl(m)).length,
-    [currentMembers]
-  );
 
   const alumniBatchYears = useMemo(
     () =>
@@ -142,9 +136,6 @@ export default function AdminTeamPage() {
       if (effectiveTierFilter !== "all" && normalizeTierValue(m.tier) !== effectiveTierFilter) {
         return false;
       }
-      if (tab === "current" && missingLinkedInOnly && getLinkedInUrl(m)) {
-        return false;
-      }
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
@@ -153,7 +144,7 @@ export default function AdminTeamPage() {
         (m.batch_year || "").toLowerCase().includes(q)
       );
     });
-  }, [activePool, effectiveTierFilter, tab, missingLinkedInOnly, search]);
+  }, [activePool, effectiveTierFilter, search]);
 
   // Keep selections scoped strictly to currently visible rows to prevent hidden bulk mutations
   useEffect(() => {
@@ -169,7 +160,6 @@ export default function AdminTeamPage() {
 
   const canReorderInView =
     search.trim() === "" &&
-    !missingLinkedInOnly &&
     (tab === "current" || batchFilter !== "all" || alumniBatchYears.length <= 1);
 
   const toggleSelect = (id: string) => {
@@ -406,7 +396,7 @@ export default function AdminTeamPage() {
         </button>
       </div>
 
-      {/* Summary & Actionable Hygiene Filter */}
+      {/* Summary Badges */}
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="px-3 py-1.5 rounded-full bg-bg-secondary border border-border-default text-text-secondary">
           Current: <strong className="text-text-primary">{currentMembers.length}</strong>
@@ -414,26 +404,6 @@ export default function AdminTeamPage() {
         <span className="px-3 py-1.5 rounded-full bg-bg-secondary border border-border-default text-text-secondary">
           Alumni: <strong className="text-text-primary">{alumniMembers.length}</strong>
         </span>
-        {missingLinkedInCount > 0 && (
-          <button
-            type="button"
-            aria-pressed={missingLinkedInOnly}
-            onClick={() => {
-              if (tab !== "current") setTab("current");
-              setMissingLinkedInOnly((prev) => !prev);
-            }}
-            className={cn(
-              "px-3 py-1.5 rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal",
-              missingLinkedInOnly && tab === "current"
-                ? "bg-amber-500/20 border-amber-400 text-amber-300 font-semibold"
-                : "bg-amber-500/10 border-amber-500/25 text-amber-400 hover:bg-amber-500/20"
-            )}
-          >
-            {missingLinkedInOnly && tab === "current"
-              ? `Showing ${missingLinkedInCount} missing LinkedIn (click to clear)`
-              : `${missingLinkedInCount} missing LinkedIn — Filter`}
-          </button>
-        )}
       </div>
 
       {/* Tabs + Search + Tier Filter */}
@@ -465,7 +435,6 @@ export default function AdminTeamPage() {
                 setTab("alumni");
                 setSelectedIds([]);
                 setBulkTierTarget("");
-                setMissingLinkedInOnly(false);
                 if (tierFilter === "faculty") setTierFilter("all");
               }}
               className={cn(
@@ -668,19 +637,18 @@ export default function AdminTeamPage() {
         <div className="rounded-2xl border border-border-default bg-bg-secondary p-10 text-center space-y-3">
           <h3 className="text-lg font-bold text-text-primary">No team members match this view</h3>
           <p className="text-sm text-text-secondary max-w-md mx-auto">
-            {search || missingLinkedInOnly
-              ? "Try clearing your active search or filters."
+            {search
+              ? "Try clearing your active search."
               : tab === "alumni"
               ? "Graduated student members will appear here grouped by batch year."
               : "Click Add Member to populate this tier."}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {(search || missingLinkedInOnly || effectiveTierFilter !== "all") && (
+            {(search || effectiveTierFilter !== "all") && (
               <button
                 type="button"
                 onClick={() => {
                   setSearch("");
-                  setMissingLinkedInOnly(false);
                   setTierFilter("all");
                 }}
                 className="min-h-[38px] px-4 py-2 rounded-lg text-sm font-semibold border border-border-default text-text-primary hover:border-brand-teal transition-colors"
@@ -688,7 +656,7 @@ export default function AdminTeamPage() {
                 Reset Filters
               </button>
             )}
-            {!search && !missingLinkedInOnly && (
+            {!search && (
               <button
                 type="button"
                 onClick={() => handleOpenCreate()}
@@ -730,7 +698,7 @@ export default function AdminTeamPage() {
                         ? "Official ranks auto-order first; equal ranks can be reordered."
                         : canReorderInView
                         ? "Use drag or ↑↓ arrows to set display order."
-                        : "Clear search/filters or select one batch to reorder."}
+                        : "Clear search or select one batch to reorder."}
                     </p>
                   </div>
 

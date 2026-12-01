@@ -154,7 +154,6 @@ export default function TeamPage() {
                     member={member}
                     index={idx}
                     variant="featured"
-                    onImageClick={() => setSelectedMemberId(member.id)}
                   />
                 ))}
               </div>
@@ -164,7 +163,6 @@ export default function TeamPage() {
                     key={member.id}
                     member={member}
                     index={idx + presidents.length}
-                    onImageClick={() => setSelectedMemberId(member.id)}
                   />
                 ))}
               </div>
@@ -177,7 +175,6 @@ export default function TeamPage() {
                   member={member}
                   index={idx}
                   variant={isPresidentMember(member) ? "featured" : "default"}
-                  onImageClick={() => setSelectedMemberId(member.id)}
                 />
               ))}
             </div>
@@ -202,7 +199,6 @@ export default function TeamPage() {
               member={member}
               index={idx}
               variant={tier === "faculty" ? "faculty" : "default"}
-              onImageClick={() => setSelectedMemberId(member.id)}
             />
           ))}
         </div>
@@ -213,27 +209,19 @@ export default function TeamPage() {
   const tiersToRender =
     effectiveFilter === "all" ? visibleTiers : [effectiveFilter as TeamTier];
 
-  const lightboxImages: GalleryImage[] = filtered
-    .filter((m) => m.photo_url)
-    .map((m) => ({
-      id: m.id,
-      image_url: m.photo_url as string,
-      caption: `${m.name} — ${m.role}`,
-      category: "social",
-      event_id: null,
-      created_at: m.created_at,
-    }));
-
-  if (tab === "current" && effectiveFilter === "all" && teamPhotoUrl) {
-    lightboxImages.push({
-      id: "team-photo",
-      image_url: teamPhotoUrl,
-      caption: "The DMX Team",
-      category: "social",
-      event_id: null,
-      created_at: new Date().toISOString(),
-    });
-  }
+  const lightboxImages: GalleryImage[] =
+    tab === "current" && effectiveFilter === "all" && teamPhotoUrl
+      ? [
+          {
+            id: "team-photo",
+            image_url: teamPhotoUrl,
+            caption: "The DMX Team",
+            category: "social",
+            event_id: null,
+            created_at: new Date().toISOString(),
+          },
+        ]
+      : [];
 
   return (
     <div className="min-h-screen pt-8 sm:pt-12 pb-16">

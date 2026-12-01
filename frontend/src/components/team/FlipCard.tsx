@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Globe, Maximize2, RotateCw } from "lucide-react";
+import { Globe, RotateCw } from "lucide-react";
 import { FaGithub, FaLinkedin, FaXTwitter } from "react-icons/fa6";
 import type { TeamMember } from "@/types";
 import {
@@ -19,10 +19,9 @@ interface MemberCardProps {
   member: TeamMember;
   index: number;
   variant?: "default" | "featured" | "faculty";
-  onImageClick?: () => void;
 }
 
-export function FlipCard({ member, index, variant = "default", onImageClick }: MemberCardProps) {
+export function FlipCard({ member, index, variant = "default" }: MemberCardProps) {
   const [isFlipped, setIsFlipped] = useState(false);
   const prefersReducedMotion = useReducedMotion();
 
@@ -80,11 +79,10 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
         "relative w-full select-none",
         isFeatured ? "h-[390px] sm:h-[420px]" : "h-[380px] sm:h-[400px]"
       )}
-      style={{ perspective: "1000px" }}
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
-      transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.4, delay: (index % 4) * 0.06 }}
+      transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.35, delay: (index % 4) * 0.05 }}
       onPointerEnter={(e) => {
         if (
           canFlip &&
@@ -99,27 +97,22 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
       }}
       onClick={handleToggleFlip}
     >
-      <div
-        className={cn(
-          "w-full h-full relative [transform-style:preserve-3d]",
-          prefersReducedMotion ? "transition-none" : "transition-transform duration-700"
-        )}
-        style={isFlipped ? { transform: "rotateY(180deg)" } : undefined}
-      >
+      {/* Flat 2D layer transition avoids mobile 3D preserve-3d GPU texture blur on text and photos */}
+      <div className="w-full h-full relative">
         {/* ── Front ── */}
         <div
           aria-hidden={isFlipped}
           {...(isFlipped ? { inert: true } : {})}
           className={cn(
-            "absolute inset-0 w-full h-full [backface-visibility:hidden] bg-bg-secondary transition-colors duration-300 rounded-xl overflow-hidden border",
+            "absolute inset-0 w-full h-full bg-bg-secondary rounded-xl overflow-hidden border",
+            prefersReducedMotion ? "transition-none" : "transition-opacity duration-300",
             isFeatured
               ? "border-brand-teal/55 shadow-[0_14px_34px_-8px_rgba(52,217,166,0.22)]"
               : isFaculty
               ? "border-brand-navy-light/50 shadow-[0_12px_30px_-8px_rgba(30,58,138,0.28)]"
               : "border-border-default shadow-[0_12px_28px_-10px_rgba(0,0,0,0.45)] hover:border-brand-navy-light/50",
-            isFlipped ? "pointer-events-none" : "pointer-events-auto"
+            isFlipped ? "opacity-0 pointer-events-none" : "opacity-100 pointer-events-auto"
           )}
-          style={{ WebkitBackfaceVisibility: "hidden" }}
         >
           {photoSrc ? (
             <Image
@@ -145,38 +138,19 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
             />
           )}
 
-          {/* Top badge & accessible flip toggle */}
-          <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
-            {isFaculty ? (
+          {/* Top Faculty tag only (keeps photo top unobstructed) */}
+          {isFaculty && (
+            <div className="absolute top-3 left-3 z-20 pointer-events-none">
               <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-bg-primary/85 text-brand-teal-light border border-brand-navy-light/40">
                 Faculty
               </span>
-            ) : (
-              <span />
-            )}
-
-            {canFlip && (
-              <button
-                type="button"
-                tabIndex={frontTabIndex}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsFlipped(true);
-                }}
-                onMouseDown={(e) => e.stopPropagation()}
-                aria-label={`Show details for ${member.name}`}
-                className="pointer-events-auto relative inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-full text-[11px] font-medium bg-black/60 hover:bg-black/80 text-white/90 border border-white/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal after:absolute after:-inset-1.5"
-              >
-                <RotateCw className="w-3 h-3" />
-                <span>Details</span>
-              </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Gradient Overlay */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/45 to-transparent pointer-events-none" />
 
-          {/* Name, Role & Front Action Bar */}
+          {/* Name, Role & Bottom Front Action Bar */}
           <div className="absolute inset-x-0 bottom-0 p-5 flex flex-col items-center text-center z-10">
             <h3 className="text-xl sm:text-2xl font-bold text-white mb-1 tracking-wide leading-tight pointer-events-none">
               {member.name}
@@ -193,7 +167,7 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
               </p>
             )}
 
-            {(linkedInUrl || (!canFlip && member.photo_url && onImageClick)) && (
+            {(linkedInUrl || canFlip) && (
               <div
                 data-card-actions="true"
                 className="mt-3.5 flex items-center justify-center gap-2"
@@ -214,19 +188,19 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
                   </Link>
                 )}
 
-                {!canFlip && member.photo_url && onImageClick && (
+                {canFlip && (
                   <button
                     type="button"
                     tabIndex={frontTabIndex}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onImageClick();
+                      setIsFlipped(true);
                     }}
                     onMouseDown={(e) => e.stopPropagation()}
-                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full bg-white/15 hover:bg-brand-teal/25 text-white border border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
-                    aria-label={`View full photo of ${member.name}`}
+                    aria-label={`View bio and links for ${member.name}`}
+                    className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 text-white/90 border border-white/25 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
                   >
-                    <Maximize2 className="w-3.5 h-3.5" />
+                    <RotateCw className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -240,11 +214,11 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
             aria-hidden={!isFlipped}
             {...(!isFlipped ? { inert: true } : {})}
             className={cn(
-              "absolute inset-0 w-full h-full [backface-visibility:hidden] [transform:rotateY(180deg)] flex flex-col items-center text-center border transition-colors duration-300 rounded-xl bg-bg-secondary shadow-[0_14px_32px_-8px_rgba(0,0,0,0.5)] overflow-hidden",
+              "absolute inset-0 w-full h-full flex flex-col items-center text-center border rounded-xl bg-bg-secondary shadow-[0_14px_32px_-8px_rgba(0,0,0,0.5)] overflow-hidden",
+              prefersReducedMotion ? "transition-none" : "transition-opacity duration-300",
               isFeatured ? "border-brand-teal/45" : "border-border-default",
-              isFlipped ? "pointer-events-auto" : "pointer-events-none"
+              isFlipped ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
             )}
-            style={{ WebkitBackfaceVisibility: "hidden" }}
           >
             <div className="flex-1 flex flex-col items-center justify-center w-full p-5 sm:p-6 overflow-hidden">
               <h3 className="text-lg sm:text-xl font-bold text-text-primary mb-1">{member.name}</h3>
@@ -288,22 +262,6 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
               </div>
 
               <div className="flex items-center gap-2">
-                {member.photo_url && onImageClick && (
-                  <button
-                    type="button"
-                    tabIndex={backTabIndex}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onImageClick();
-                    }}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    className="min-h-[40px] min-w-[40px] flex items-center justify-center bg-bg-surface hover:bg-brand-teal/20 hover:text-brand-teal rounded-full text-text-secondary transition-colors border border-border-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
-                    aria-label={`View full photo of ${member.name}`}
-                  >
-                    <Maximize2 className="w-4 h-4" />
-                  </button>
-                )}
-
                 <button
                   type="button"
                   tabIndex={backTabIndex}
@@ -313,7 +271,7 @@ export function FlipCard({ member, index, variant = "default", onImageClick }: M
                   }}
                   onMouseDown={(e) => e.stopPropagation()}
                   className="min-h-[40px] min-w-[40px] flex items-center justify-center bg-bg-surface hover:bg-bg-elevated rounded-full text-text-secondary border border-border-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
-                  aria-label={`Flip ${member.name} card back`}
+                  aria-label={`Show front of ${member.name} card`}
                 >
                   <RotateCw className="w-4 h-4" />
                 </button>

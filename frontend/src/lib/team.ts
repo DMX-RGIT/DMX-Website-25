@@ -193,7 +193,7 @@ export function getOptimizedTeamPhotoUrl(url: string | null | undefined): string
   if (httpsUrl.includes("res.cloudinary.com") && httpsUrl.includes(uploadMarker)) {
     const [prefix, rest] = httpsUrl.split(uploadMarker, 2);
     if (rest && /^v\d+\//.test(rest)) {
-      return `${prefix}${uploadMarker}w_900,c_limit,q_auto:best,f_auto/${rest}`;
+      return `${prefix}${uploadMarker}w_1200,c_limit,q_auto:best,f_auto/${rest}`;
     }
   }
   return httpsUrl;

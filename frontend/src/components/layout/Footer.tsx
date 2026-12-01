@@ -16,7 +16,7 @@ const quickLinks = [
 
 const socialLinks = [
   { href: "https://github.com/dmx-rgit", icon: FaGithub, label: "GitHub" },
-  { href: "https://linkedin.com/company/dmx-rgit", icon: FaLinkedin, label: "LinkedIn" },
+  { href: "https://www.linkedin.com/company/dmxrgit/about/", icon: FaLinkedin, label: "LinkedIn" },
   { href: "https://instagram.com/dmx.rgit", icon: FaInstagram, label: "Instagram" },
   { href: "https://twitter.com/dmx_rgit", icon: FaXTwitter, label: "Twitter" },
 ];
