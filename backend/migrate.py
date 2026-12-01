@@ -1,8 +1,12 @@
 """
 DMX Database Migration Script
-Adds:
-  - is_active column to sponsors table
+Adds / updates:
+  - is_active column on sponsors table
   - event_sponsors association table
+  - date column on gallery_images table
+  - department column on team_members table
+  - team_members.tier migrated from PostgreSQL enum to VARCHAR(50)
+  - legacy team_members tier='lead' migrated to tier='head'
 
 Run: python migrate.py
 """
@@ -18,7 +22,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "")
 async def run_migration():
     import asyncpg
 
-    ssl = "neon.tech" in DATABASE_URL
+    ssl = "neon" in DATABASE_URL
 
     conn = await asyncpg.connect(
         DATABASE_URL.replace("postgresql+asyncpg://", "postgresql://"),
@@ -55,6 +59,30 @@ async def run_migration():
         WHERE gallery_images.event_id = events.id AND gallery_images.date IS NULL;
     """)
     print("DONE: Backfilled existing gallery image dates from linked events")
+
+    await conn.execute("""
+        ALTER TABLE team_members
+        ADD COLUMN IF NOT EXISTS department VARCHAR(255) DEFAULT NULL;
+    """)
+    print("DONE: Ensured department column exists on team_members table")
+
+    await conn.execute("""
+        ALTER TABLE team_members
+        ALTER COLUMN tier TYPE VARCHAR(50) USING tier::text;
+    """)
+    print("DONE: Converted team_members.tier column to VARCHAR(50)")
+
+    await conn.execute("""
+        DROP TYPE IF EXISTS teamtier;
+    """)
+    print("DONE: Dropped legacy teamtier enum type if present")
+
+    migrated_leads = await conn.execute("""
+        UPDATE team_members
+        SET tier = 'head'
+        WHERE tier = 'lead';
+    """)
+    print(f"DONE: Migrated legacy lead team members to head ({migrated_leads})")
 
     await conn.close()
     print("Migration complete!")

@@ -33,8 +33,10 @@ event_sponsors = Table(
 # --- Enums ---
 
 class TeamTier(str, PyEnum):
+    faculty = "faculty"
     core = "core"
-    lead = "lead"
+    secretary = "secretary"
+    head = "head"
     member = "member"
 
 
@@ -99,10 +101,10 @@ class TeamMember(Base):
     name = Column(String(255), nullable=False)
     role = Column(String(255), nullable=False)
     department = Column(String(255), nullable=True)
-    tier = Column(Enum(TeamTier), nullable=False)
+    tier = Column(String(50), nullable=False)  # Validated in app/schemas against TeamTier
     year = Column(String(50), nullable=True)
     photo_url = Column(String(500), nullable=True)
-    fun_fact = Column(String(500), nullable=True)
+    fun_fact = Column(String(500), nullable=True)  # Stores fun fact (students) or message/quote (faculty)
     social_links = Column(JSONB, default={})
     display_order = Column(Integer, default=0)
     is_alumni = Column(Boolean, default=False, server_default="false")

@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.database import engine, Base
 from app.routers import events, projects, team, gallery, sponsors, content, auth, admin, join, gamescores
+from app.services.team_migration import ensure_team_schema
 
 settings = get_settings()
 
@@ -12,6 +13,7 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await ensure_team_schema(conn)
     yield
     await engine.dispose()
 

@@ -44,11 +44,14 @@ export interface Contributor {
   role: string;
 }
 
+export type TeamTier = "faculty" | "core" | "secretary" | "head" | "member";
+
 export interface TeamMember {
   id: string;
   name: string;
   role: string;
-  tier: "core" | "lead" | "member";
+  department: string | null;
+  tier: TeamTier;
   year?: string | null;
   photo_url: string | null;
   fun_fact: string | null;
@@ -98,4 +101,3 @@ export interface GameScore {
 export type EventCategory = "all" | string;
 export type ProjectDomain = "all" | string;
 export type GalleryFilter = "all" | GalleryImage["category"];
-export type TeamTier = TeamMember["tier"];

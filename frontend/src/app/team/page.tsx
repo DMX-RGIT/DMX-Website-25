@@ -1,162 +1,229 @@
 "use client";
 
-import Image from "next/image";
-import { useEffect, useState } from "react";
-import { Maximize2 } from "lucide-react";
-import { TeamMember, GalleryImage } from "@/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Maximize2, RefreshCw } from "lucide-react";
+import type { GalleryImage, TeamMember, TeamTier } from "@/types";
 import { api } from "@/lib/api";
 import { FlipCard } from "@/components/team/FlipCard";
 import { SectionDivider } from "@/components/shared/SectionDivider";
 import { FilterPills } from "@/components/shared/FilterPills";
 import { Lightbox } from "@/components/gallery/Lightbox";
 import { CustomSelect } from "@/components/shared/CustomSelect";
+import {
+  TIER_META,
+  TIER_ORDER_LIST,
+  STUDENT_TIERS,
+  isPresidentMember,
+  normalizeTierValue,
+  sortTeamMembers,
+} from "@/lib/team";
 import { cn } from "@/lib/utils";
 
-type TeamFilter = "all" | "core" | "lead" | "member";
+type TeamFilter = "all" | TeamTier;
 type TeamTab = "current" | "alumni";
+
+function gridClassForCount(count: number, maxColumns: 2 | 3 | 4 = 4): string {
+  if (count <= 1) return "grid grid-cols-1 gap-6 max-w-xs sm:max-w-sm mx-auto";
+  if (count === 2 || maxColumns === 2) {
+    return "grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-3xl mx-auto";
+  }
+  if (count === 3 || maxColumns === 3) {
+    return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto";
+  }
+  return "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6";
+}
 
 export default function TeamPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
   const [filter, setFilter] = useState<TeamFilter>("all");
   const [tab, setTab] = useState<TeamTab>("current");
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [teamPhotoUrl, setTeamPhotoUrl] = useState<string>("");
   const [selectedYear, setSelectedYear] = useState<string>("");
 
-  useEffect(() => {
-    async function fetchTeamAndContent() {
-      try {
-        const [teamData, contentData] = await Promise.all([
-          api.team.list(),
-          api.stats.get().catch(() => ({})),
-        ]);
-        setMembers(teamData);
-        if (contentData?.team_photo_url) {
-          setTeamPhotoUrl(contentData.team_photo_url);
-        }
-      } catch (error) {
-        console.error("Failed to fetch team data", error);
-      } finally {
-        setLoading(false);
+  const fetchTeamAndContent = useCallback(async () => {
+    setLoading(true);
+    setFetchError(false);
+    try {
+      const [teamData, contentData] = await Promise.all([
+        api.team.list(),
+        api.stats.get().catch(() => ({})),
+      ]);
+      const normalized = teamData.map((m) => ({
+        ...m,
+        tier: normalizeTierValue(m.tier),
+      }));
+      setMembers(sortTeamMembers(normalized));
+      if (contentData?.team_photo_url) {
+        setTeamPhotoUrl(contentData.team_photo_url);
       }
+    } catch (error) {
+      console.error("Failed to fetch team data", error);
+      setFetchError(true);
+    } finally {
+      setLoading(false);
     }
-    fetchTeamAndContent();
   }, []);
 
-  const filterOptions = [
-    { label: "Everyone", value: "all" as TeamFilter },
-    { label: "Core Committee", value: "core" as TeamFilter },
-    { label: "Domain Leads", value: "lead" as TeamFilter },
-    { label: "Members", value: "member" as TeamFilter },
-  ];
+  useEffect(() => {
+    fetchTeamAndContent();
+  }, [fetchTeamAndContent]);
 
-  // Separate current and alumni members
-  const currentMembers = members.filter(m => !m.is_alumni);
-  const alumniMembers = members.filter(m => m.is_alumni);
+  const currentMembers = useMemo(
+    () => members.filter((m) => !m.is_alumni),
+    [members]
+  );
 
-  // Get unique batch years for alumni, sorted descending
-  const batchYears = [...new Set(alumniMembers.map(m => m.batch_year).filter(Boolean))].sort().reverse() as string[];
+  // Faculty Leadership only appears on the Current Year view (excluded from Alumni cohorts).
+  const alumniMembers = useMemo(
+    () => members.filter((m) => m.is_alumni && normalizeTierValue(m.tier) !== "faculty"),
+    [members]
+  );
+
+  const batchYears = useMemo(
+    () =>
+      [...new Set(alumniMembers.map((m) => m.batch_year).filter(Boolean))]
+        .sort()
+        .reverse() as string[],
+    [alumniMembers]
+  );
+
   const activeYear = selectedYear || (batchYears.length > 0 ? batchYears[0] : "");
-
-  // Apply tier filter
-  const activeMembers = tab === "current" ? currentMembers : alumniMembers.filter(m => m.batch_year === activeYear);
-  const filtered = filter === "all" ? activeMembers : activeMembers.filter(m => m.tier === filter);
-
   const hasAlumni = alumniMembers.length > 0;
 
-  const renderGroup = (list: TeamMember[], title: string) => {
-    if (list.length === 0) return null;
-    return (
-      <div className="mb-16">
-        <h2 className="text-2xl font-display font-bold text-text-primary mb-6 text-center">{title}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {list.map((member, idx) => (
-            <FlipCard key={member.id} member={member} index={idx} onImageClick={() => setSelectedMemberId(member.id)} />
-          ))}
-        </div>
-      </div>
-    );
-  };
+  const activeMembers = useMemo(() => {
+    if (tab === "current") return currentMembers;
+    return alumniMembers.filter((m) => m.batch_year === activeYear);
+  }, [tab, currentMembers, alumniMembers, activeYear]);
 
-  const renderCurrentContent = () => {
-    if (filter === "all") {
-      const core = filtered.filter(m => m.tier === "core");
-      const leads = filtered.filter(m => m.tier === "lead");
-      const other = filtered.filter(m => m.tier === "member");
+  const visibleTiers = useMemo(() => {
+    const candidateTiers = tab === "current" ? TIER_ORDER_LIST : STUDENT_TIERS;
+    return candidateTiers.filter((tier) =>
+      activeMembers.some((m) => normalizeTierValue(m.tier) === tier)
+    );
+  }, [tab, activeMembers]);
+
+  const filterOptions = useMemo(
+    () => [
+      { label: "Everyone", value: "all" as TeamFilter },
+      ...visibleTiers.map((tier) => ({
+        label: TIER_META[tier].label,
+        value: tier as TeamFilter,
+      })),
+    ],
+    [visibleTiers]
+  );
+
+  const effectiveFilter: TeamFilter =
+    filter === "all" || visibleTiers.includes(filter) ? filter : "all";
+
+  const filtered = useMemo(
+    () =>
+      effectiveFilter === "all"
+        ? activeMembers
+        : activeMembers.filter((m) => normalizeTierValue(m.tier) === effectiveFilter),
+    [activeMembers, effectiveFilter]
+  );
+
+  const renderTierSection = (tier: TeamTier, list: TeamMember[]) => {
+    if (list.length === 0) return null;
+    const meta = TIER_META[tier];
+
+    if (tier === "core") {
+      const presidents = list.filter(isPresidentMember);
+      const others = list.filter((m) => !isPresidentMember(m));
+
       return (
-        <div className="space-y-8">
-          {renderGroup(core, "Core Committee")}
-          {renderGroup(leads, "Domain Leads")}
-          {renderGroup(other, "Members")}
-          
-          {teamPhotoUrl && (
-            <div className="mt-12 text-center">
-              <h2 className="text-2xl font-display font-bold text-text-primary mb-6 text-center">The DMX Team</h2>
-              <div 
-                className="w-full max-w-[90vw] mx-auto h-[40vh] sm:h-[50vh] md:h-[70vh] rounded-2xl overflow-hidden border border-border-default shadow-xl relative cursor-pointer group"
-                onClick={() => setSelectedMemberId("team-photo")}
-              >
-                <img 
-                  src={teamPhotoUrl} 
-                  alt="DMX Team" 
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105" 
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-bg-primary/80 via-bg-primary/20 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center pb-8">
-                  <span className="px-6 py-3 bg-brand-navy/80 backdrop-blur-md border border-brand-navy-light/30 rounded-full text-white text-sm font-semibold flex items-center gap-2">
-                    <Maximize2 className="w-4 h-4" /> View Full Photo
-                  </span>
-                </div>
+        <section key={tier} className="mb-14 sm:mb-16">
+          <div className="text-center mb-8">
+            <h2 className="text-2xl sm:text-3xl font-display font-bold text-text-primary">
+              {meta.label}
+            </h2>
+            <p className="text-sm text-text-secondary mt-1">{meta.description}</p>
+          </div>
+
+          {presidents.length > 0 && others.length > 0 ? (
+            <div className="space-y-6">
+              <div className={gridClassForCount(presidents.length, 2)}>
+                {presidents.map((member, idx) => (
+                  <FlipCard
+                    key={member.id}
+                    member={member}
+                    index={idx}
+                    variant="featured"
+                    onImageClick={() => setSelectedMemberId(member.id)}
+                  />
+                ))}
+              </div>
+              <div className={gridClassForCount(others.length, 4)}>
+                {others.map((member, idx) => (
+                  <FlipCard
+                    key={member.id}
+                    member={member}
+                    index={idx + presidents.length}
+                    onImageClick={() => setSelectedMemberId(member.id)}
+                  />
+                ))}
               </div>
             </div>
+          ) : (
+            <div className={gridClassForCount(list.length, 4)}>
+              {list.map((member, idx) => (
+                <FlipCard
+                  key={member.id}
+                  member={member}
+                  index={idx}
+                  variant={isPresidentMember(member) ? "featured" : "default"}
+                  onImageClick={() => setSelectedMemberId(member.id)}
+                />
+              ))}
+            </div>
           )}
-        </div>
+        </section>
       );
     }
+
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-        {filtered.map((member, idx) => (
-          <FlipCard key={member.id} member={member} index={idx} onImageClick={() => setSelectedMemberId(member.id)} />
-        ))}
-      </div>
+      <section key={tier} className="mb-14 sm:mb-16">
+        <div className="text-center mb-8">
+          <h2 className="text-2xl sm:text-3xl font-display font-bold text-text-primary">
+            {meta.label}
+          </h2>
+          <p className="text-sm text-text-secondary mt-1">{meta.description}</p>
+        </div>
+
+        <div className={gridClassForCount(list.length, tier === "faculty" ? 3 : 4)}>
+          {list.map((member, idx) => (
+            <FlipCard
+              key={member.id}
+              member={member}
+              index={idx}
+              variant={tier === "faculty" ? "faculty" : "default"}
+              onImageClick={() => setSelectedMemberId(member.id)}
+            />
+          ))}
+        </div>
+      </section>
     );
   };
 
-  const renderAlumniContent = () => {
-    if (filter === "all") {
-      const core = filtered.filter(m => m.tier === "core");
-      const leads = filtered.filter(m => m.tier === "lead");
-      const other = filtered.filter(m => m.tier === "member");
-      return (
-        <div className="space-y-8">
-          {renderGroup(core, "Core Committee")}
-          {renderGroup(leads, "Domain Leads")}
-          {renderGroup(other, "Members")}
-        </div>
-      );
-    }
-    return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-        {filtered.map((member, idx) => (
-          <FlipCard key={member.id} member={member} index={idx} onImageClick={() => setSelectedMemberId(member.id)} />
-        ))}
-      </div>
-    );
-  };
+  const tiersToRender =
+    effectiveFilter === "all" ? visibleTiers : [effectiveFilter as TeamTier];
 
-  // Prepare images for lightbox
   const lightboxImages: GalleryImage[] = filtered
-    .filter(m => m.photo_url)
-    .map(m => ({
+    .filter((m) => m.photo_url)
+    .map((m) => ({
       id: m.id,
       image_url: m.photo_url as string,
-      caption: `${m.name} - ${m.role}`,
+      caption: `${m.name} — ${m.role}`,
       category: "social",
       event_id: null,
       created_at: m.created_at,
     }));
 
-  if (teamPhotoUrl) {
+  if (tab === "current" && effectiveFilter === "all" && teamPhotoUrl) {
     lightboxImages.push({
       id: "team-photo",
       image_url: teamPhotoUrl,
@@ -173,33 +240,41 @@ export default function TeamPage() {
         <h1 className="text-4xl md:text-6xl font-display font-bold tracking-tight mb-4 text-center">
           The Team
         </h1>
-        <p className="text-lg text-text-secondary max-w-2xl mx-auto text-center mb-12">
-          Meet the researchers, developers, and designers driving DMX forward.
+        <p className="text-base sm:text-lg text-text-secondary max-w-2xl mx-auto text-center mb-10 sm:mb-12">
+          Meet the faculty mentors, executive core, secretaries, and domain heads driving DMX forward.
         </p>
 
         <SectionDivider />
 
         {/* Current / Alumni Tabs */}
         {hasAlumni && (
-          <div className="flex items-center justify-center mt-10 mb-8">
+          <div className="flex items-center justify-center mt-8 sm:mt-10 mb-6 sm:mb-8">
             <div className="flex items-center gap-1 p-1 rounded-full bg-bg-surface border border-border-default">
               <button
-                onClick={() => { setTab("current"); setFilter("all"); }}
+                type="button"
+                onClick={() => {
+                  setTab("current");
+                  setFilter("all");
+                }}
                 className={cn(
-                  "px-5 py-2 rounded-full text-sm font-semibold transition-all duration-200",
-                  tab === "current" 
-                    ? "bg-bg-primary text-text-primary shadow-sm border border-brand-navy-light shadow-[0_0_10px_rgba(30,58,138,0.2)]" 
+                  "px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-all duration-200",
+                  tab === "current"
+                    ? "bg-bg-primary text-text-primary border border-brand-navy-light shadow-[0_0_10px_rgba(30,58,138,0.2)]"
                     : "text-text-secondary hover:text-text-primary"
                 )}
               >
                 Current Year
               </button>
               <button
-                onClick={() => { setTab("alumni"); setFilter("all"); }}
+                type="button"
+                onClick={() => {
+                  setTab("alumni");
+                  setFilter("all");
+                }}
                 className={cn(
-                  "px-5 py-2 rounded-full text-sm font-semibold transition-all duration-200",
-                  tab === "alumni" 
-                    ? "bg-bg-primary text-text-primary shadow-sm border border-brand-navy-light shadow-[0_0_10px_rgba(30,58,138,0.2)]" 
+                  "px-4 sm:px-5 py-2 rounded-full text-sm font-semibold transition-all duration-200",
+                  tab === "alumni"
+                    ? "bg-bg-primary text-text-primary border border-brand-navy-light shadow-[0_0_10px_rgba(30,58,138,0.2)]"
                     : "text-text-secondary hover:text-text-primary"
                 )}
               >
@@ -209,32 +284,65 @@ export default function TeamPage() {
           </div>
         )}
 
-        <div className={hasAlumni ? "mt-4 mb-8" : "mt-12 mb-10"}>
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <FilterPills
-              options={filterOptions}
-              value={filter}
-              onChange={setFilter}
-            />
-            {tab === "alumni" && batchYears.length > 0 && (
-              <div className="w-48">
-                <CustomSelect
-                  value={activeYear}
-                  onChange={setSelectedYear}
-                  options={batchYears.map(year => ({ label: `Batch ${year}`, value: year }))}
-                  className="h-10 text-sm"
+        {/* Filter Pills & Batch Year Selector */}
+        {(filterOptions.length > 1 || (tab === "alumni" && batchYears.length > 0)) && (
+          <div className={hasAlumni ? "mt-4 mb-10" : "mt-10 mb-10"}>
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              {filterOptions.length > 1 ? (
+                <FilterPills
+                  options={filterOptions}
+                  value={effectiveFilter}
+                  onChange={setFilter}
+                  className={cn(
+                    "w-full",
+                    tab === "alumni" && batchYears.length > 0 ? "sm:w-auto sm:justify-start" : ""
+                  )}
                 />
-              </div>
-            )}
+              ) : (
+                <div />
+              )}
+
+              {tab === "alumni" && batchYears.length > 0 && (
+                <div className="w-full sm:w-48 shrink-0">
+                  <CustomSelect
+                    value={activeYear}
+                    onChange={setSelectedYear}
+                    options={batchYears.map((year) => ({
+                      label: `Batch ${year}`,
+                      value: year,
+                    }))}
+                    className="text-sm"
+                  />
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="mt-6">
           {loading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-              {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
-                <div key={i} className="aspect-[3/4] rounded-xl bg-bg-surface animate-pulse" />
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <div key={i} className="h-[360px] sm:h-[390px] rounded-xl bg-bg-surface animate-pulse" />
               ))}
+            </div>
+          ) : fetchError ? (
+            <div className="text-center py-20 space-y-4">
+              <h3 className="text-xl font-bold text-text-primary">
+                Could not load team directory
+              </h3>
+              <p className="text-text-secondary max-w-md mx-auto text-sm">
+                The backend server may still be waking up. Please try again in a few seconds.
+              </p>
+              <button
+                type="button"
+                onClick={fetchTeamAndContent}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold text-bg-primary transition-opacity hover:opacity-90"
+                style={{ background: "var(--gradient-teal)" }}
+              >
+                <RefreshCw className="w-4 h-4" />
+                Retry
+              </button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-24">
@@ -242,22 +350,55 @@ export default function TeamPage() {
                 {tab === "alumni" ? "No alumni records yet" : "No members found"}
               </h3>
               <p className="text-text-secondary">
-                {tab === "alumni" ? "Past team members can be added from the admin panel." : "Try selecting a different filter."}
+                {tab === "alumni"
+                  ? "Past team members can be added from the admin panel."
+                  : "Try selecting a different filter."}
               </p>
             </div>
-          ) : tab === "current" ? (
-            renderCurrentContent()
           ) : (
-            renderAlumniContent()
+            <div className="space-y-4">
+              {tiersToRender.map((tier) =>
+                renderTierSection(
+                  tier,
+                  filtered.filter((m) => normalizeTierValue(m.tier) === tier)
+                )
+              )}
+
+              {tab === "current" && effectiveFilter === "all" && teamPhotoUrl && (
+                <div className="mt-12 text-center">
+                  <h2 className="text-2xl sm:text-3xl font-display font-bold text-text-primary mb-6">
+                    The DMX Team
+                  </h2>
+                  <div
+                    className="w-full mx-auto h-[240px] sm:h-[380px] md:h-[520px] rounded-2xl overflow-hidden border border-border-default shadow-xl relative cursor-pointer group"
+                    onClick={() => setSelectedMemberId("team-photo")}
+                  >
+                    <img
+                      src={teamPhotoUrl}
+                      alt="DMX Team"
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-bg-primary/80 via-bg-primary/20 to-transparent pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center pb-8">
+                      <span className="px-6 py-3 bg-brand-navy/80 backdrop-blur-md border border-brand-navy-light/30 rounded-full text-white text-sm font-semibold flex items-center gap-2">
+                        <Maximize2 className="w-4 h-4" /> View Full Photo
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      <Lightbox 
+      <Lightbox
         images={lightboxImages}
-        initialIndex={lightboxImages.findIndex(img => img.id === selectedMemberId)} 
+        initialIndex={Math.max(
+          0,
+          lightboxImages.findIndex((img) => img.id === selectedMemberId)
+        )}
         isOpen={!!selectedMemberId}
-        onClose={() => setSelectedMemberId(null)} 
+        onClose={() => setSelectedMemberId(null)}
       />
     </div>
   );

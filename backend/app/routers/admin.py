@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -11,7 +11,7 @@ from app.models import Event, Project, TeamMember, GalleryImage, Sponsor, JoinRe
 from app.schemas import (
     EventBase, EventResponse,
     ProjectBase, ProjectResponse,
-    TeamMemberBase, TeamMemberResponse,
+    TeamMemberBase, TeamMemberResponse, TeamReorderRequest, TeamBulkActionRequest,
     GalleryImageBase, GalleryImageResponse,
     SponsorBase, SponsorResponse,
     JoinRequestResponse, JoinRequestUpdate,
@@ -113,11 +113,73 @@ async def delete_project(project_id: UUID, db: AsyncSession = Depends(get_db), _
 
 @router.post("/team", response_model=TeamMemberResponse)
 async def create_member(member: TeamMemberBase, db: AsyncSession = Depends(get_db), _: str = Depends(get_current_admin)):
-    db_member = TeamMember(**member.model_dump())
+    data = member.model_dump()
+    if data.get("display_order") is None:
+        max_order_result = await db.execute(
+            select(func.max(TeamMember.display_order)).where(
+                TeamMember.tier == member.tier,
+                TeamMember.is_alumni == member.is_alumni,
+            )
+        )
+        max_order = max_order_result.scalar_one_or_none()
+        data["display_order"] = (max_order + 1) if max_order is not None else 0
+
+    db_member = TeamMember(**data)
     db.add(db_member)
     await db.commit()
     await db.refresh(db_member)
     return db_member
+
+
+@router.put("/team/reorder")
+async def reorder_members(payload: TeamReorderRequest, db: AsyncSession = Depends(get_db), _: str = Depends(get_current_admin)):
+    if not payload.ordered_ids:
+        return {"updated": 0}
+
+    result = await db.execute(select(TeamMember).where(TeamMember.id.in_(payload.ordered_ids)))
+    member_map = {m.id: m for m in result.scalars().all()}
+
+    updated = 0
+    for index, member_id in enumerate(payload.ordered_ids):
+        db_member = member_map.get(member_id)
+        if db_member is not None:
+            db_member.display_order = index
+            updated += 1
+
+    await db.commit()
+    return {"updated": updated}
+
+
+@router.post("/team/bulk")
+async def bulk_team_action(payload: TeamBulkActionRequest, db: AsyncSession = Depends(get_db), _: str = Depends(get_current_admin)):
+    result = await db.execute(select(TeamMember).where(TeamMember.id.in_(payload.member_ids)))
+    members = list(result.scalars().all())
+    if not members:
+        raise HTTPException(status_code=404, detail="No matching team members found")
+
+    if payload.action == "graduate":
+        if any(m.tier == "faculty" for m in members):
+            raise HTTPException(status_code=400, detail="Faculty Leadership members cannot be moved to Alumni")
+        for m in members:
+            m.is_alumni = True
+            m.batch_year = payload.batch_year
+    elif payload.action == "restore":
+        for m in members:
+            m.is_alumni = False
+            m.batch_year = None
+    elif payload.action == "set_tier":
+        if payload.tier == "faculty" and any(m.is_alumni for m in members):
+            raise HTTPException(status_code=400, detail="Alumni members cannot be placed in Faculty Leadership")
+        for m in members:
+            m.tier = payload.tier
+            if payload.tier == "faculty":
+                m.year = None
+                m.batch_year = None
+    elif payload.action == "delete":
+        await db.execute(delete(TeamMember).where(TeamMember.id.in_(payload.member_ids)))
+
+    await db.commit()
+    return {"updated": len(members)}
 
 
 @router.put("/team/{member_id}", response_model=TeamMemberResponse)
@@ -126,7 +188,10 @@ async def update_member(member_id: UUID, member: TeamMemberBase, db: AsyncSessio
     db_member = result.scalar_one_or_none()
     if not db_member:
         raise HTTPException(status_code=404, detail="Member not found")
-    for key, value in member.model_dump().items():
+    data = member.model_dump()
+    if data.get("display_order") is None:
+        data.pop("display_order", None)
+    for key, value in data.items():
         setattr(db_member, key, value)
     await db.commit()
     await db.refresh(db_member)

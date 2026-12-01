@@ -12,7 +12,6 @@ from app.models import (
     TeamMember,
     TeamTier,
     GalleryImage,
-    GalleryCategory,
     Sponsor,
     SponsorTier,
 )
