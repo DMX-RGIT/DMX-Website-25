@@ -23,15 +23,14 @@ import { cn } from "@/lib/utils";
 type TeamFilter = "all" | TeamTier;
 type TeamTab = "current" | "alumni";
 
-function gridClassForCount(count: number, maxColumns: 2 | 3 | 4 = 4): string {
-  if (count <= 1) return "grid grid-cols-1 gap-6 w-full max-w-[320px] sm:max-w-[340px] mx-auto";
-  if (count === 2 || maxColumns === 2) {
-    return "grid grid-cols-1 sm:grid-cols-2 gap-6 w-full max-w-[320px] sm:max-w-3xl mx-auto";
-  }
-  if (count === 3 || maxColumns === 3) {
-    return "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 w-full max-w-[320px] sm:max-w-5xl mx-auto";
-  }
-  return "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 w-full max-w-[320px] sm:max-w-none mx-auto";
+const STANDARD_CARD_ITEM_CLASS =
+  "w-full max-w-[320px] sm:max-w-none sm:w-[calc(50%-0.75rem)] md:w-[calc((100%-3rem)/3)] lg:w-[calc((100%-4.5rem)/4)]";
+const SPOTLIGHT_CARD_ITEM_CLASS = "w-full max-w-[320px] sm:w-[340px]";
+
+function cardItemClass(kind: "standard" | "spotlight" | "faculty", count: number): string {
+  if (kind === "spotlight") return SPOTLIGHT_CARD_ITEM_CLASS;
+  if (kind === "faculty" && count <= 3) return SPOTLIGHT_CARD_ITEM_CLASS;
+  return STANDARD_CARD_ITEM_CLASS;
 }
 
 export default function TeamPage() {
@@ -147,38 +146,47 @@ export default function TeamPage() {
 
           {presidents.length > 0 && others.length > 0 ? (
             <div className="space-y-6">
-              <div className={gridClassForCount(presidents.length, 2)}>
+              <div className="flex flex-wrap justify-center gap-6">
                 {presidents.map((member, idx) => (
-                  <FlipCard
-                    key={member.id}
-                    member={member}
-                    index={idx}
-                    variant="featured"
-                    onImageClick={() => setSelectedMemberId(member.id)}
-                  />
+                  <div key={member.id} className={cardItemClass("spotlight", presidents.length)}>
+                    <FlipCard
+                      member={member}
+                      index={idx}
+                      variant="featured"
+                      onImageClick={() => setSelectedMemberId(member.id)}
+                    />
+                  </div>
                 ))}
               </div>
-              <div className={gridClassForCount(others.length, 4)}>
+              <div className="flex flex-wrap justify-center gap-6">
                 {others.map((member, idx) => (
-                  <FlipCard
-                    key={member.id}
-                    member={member}
-                    index={idx + presidents.length}
-                    onImageClick={() => setSelectedMemberId(member.id)}
-                  />
+                  <div key={member.id} className={cardItemClass("standard", others.length)}>
+                    <FlipCard
+                      member={member}
+                      index={idx + presidents.length}
+                      onImageClick={() => setSelectedMemberId(member.id)}
+                    />
+                  </div>
                 ))}
               </div>
             </div>
           ) : (
-            <div className={gridClassForCount(list.length, 4)}>
+            <div className="flex flex-wrap justify-center gap-6">
               {list.map((member, idx) => (
-                <FlipCard
+                <div
                   key={member.id}
-                  member={member}
-                  index={idx}
-                  variant={isPresidentMember(member) ? "featured" : "default"}
-                  onImageClick={() => setSelectedMemberId(member.id)}
-                />
+                  className={cardItemClass(
+                    isPresidentMember(member) && list.length <= 2 ? "spotlight" : "standard",
+                    list.length
+                  )}
+                >
+                  <FlipCard
+                    member={member}
+                    index={idx}
+                    variant={isPresidentMember(member) ? "featured" : "default"}
+                    onImageClick={() => setSelectedMemberId(member.id)}
+                  />
+                </div>
               ))}
             </div>
           )}
@@ -195,15 +203,19 @@ export default function TeamPage() {
           <p className="text-sm text-text-secondary mt-1">{meta.description}</p>
         </div>
 
-        <div className={gridClassForCount(list.length, tier === "faculty" ? 3 : 4)}>
+        <div className="flex flex-wrap justify-center gap-6">
           {list.map((member, idx) => (
-            <FlipCard
+            <div
               key={member.id}
-              member={member}
-              index={idx}
-              variant={tier === "faculty" ? "faculty" : "default"}
-              onImageClick={() => setSelectedMemberId(member.id)}
-            />
+              className={cardItemClass(tier === "faculty" ? "faculty" : "standard", list.length)}
+            >
+              <FlipCard
+                member={member}
+                index={idx}
+                variant={tier === "faculty" ? "faculty" : "default"}
+                onImageClick={() => setSelectedMemberId(member.id)}
+              />
+            </div>
           ))}
         </div>
       </section>
